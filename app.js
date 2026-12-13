@@ -49,6 +49,27 @@ function textoSobre(hex) {
   return luminancia > 150 ? '#111111' : '#ffffff';
 }
 
+// Luminancia con la fórmula oficial de accesibilidad (WCAG): 0 negro, 1 blanco
+function luminanciaWcag(rgb) {
+  const [r, g, b] = rgb.map(function (v) {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// El color del equipo, aclarado lo justo para que se vea sobre el panel
+// oscuro (#1c2530). Un equipo de negro o azul marino tenía los puntos
+// casi invisibles. 3 es el contraste mínimo recomendado para letra grande.
+function colorLegible(hex) {
+  const fondo = luminanciaWcag([0x1c, 0x25, 0x30]);
+  let rgb = [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16); });
+  while ((luminanciaWcag(rgb) + 0.05) / (fondo + 0.05) < 3) {
+    rgb = rgb.map(function (v) { return Math.min(255, v + Math.ceil((255 - v) * 0.1)); });
+  }
+  return 'rgb(' + rgb.join(', ') + ')';
+}
+
 // Aviso temporal (snackbar)
 let avisoTimer = null;
 function mostrarAviso(texto) {
@@ -126,11 +147,11 @@ function render() {
   for (const [panel, i] of datos) {
     panel.querySelector('.nombre-equipo').textContent = p.nombres[i];
     panel.querySelector('.sets-ganados span').textContent = p.sets[i];
-    panel.style.borderTopColor = p.colores[i];
+    panel.style.borderTopColor = colorLegible(p.colores[i]);
 
     const puntosDiv = panel.querySelector('.puntos');
     puntosDiv.textContent = p.puntos[i];
-    puntosDiv.style.color = p.colores[i];
+    puntosDiv.style.color = colorLegible(p.colores[i]);
 
     const btnSumar = panel.querySelector('.btn-sumar');
     btnSumar.style.background = p.colores[i];
@@ -298,7 +319,7 @@ function dibujarGrafica(canvas, eventos, colores) {
   // Las dos líneas, cada una del color de su equipo
   for (const equipo of [0, 1]) {
     const serie = series[equipo];
-    ctx.strokeStyle = colores[equipo];
+    ctx.strokeStyle = colorLegible(colores[equipo]);
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     serie.forEach(function (v, i) {
@@ -307,7 +328,7 @@ function dibujarGrafica(canvas, eventos, colores) {
     });
     ctx.stroke();
     // Tanteo final al extremo de cada línea
-    ctx.fillStyle = colores[equipo];
+    ctx.fillStyle = colorLegible(colores[equipo]);
     ctx.font = 'bold 14px sans-serif';
     ctx.fillText(serie[serie.length - 1], x(serie.length - 1) + 5, y(serie[serie.length - 1]) + 5);
   }
@@ -407,25 +428,36 @@ async function abrirHistorial() {
     const resumen = document.createElement('div');
     resumen.className = 'resumen';
     const titulo = document.createElement('strong');
-    titulo.textContent = p.nombres[0] + ' ' + p.sets[0] + ' - ' + p.sets[1] + ' ' + p.nombres[1];
     const detalle = document.createElement('div');
     detalle.className = 'fecha';
     const fecha = new Date(item.guardadoEn).toLocaleDateString('es-ES', {
       day: 'numeric', month: 'short', year: 'numeric',
     });
-    detalle.textContent = fecha + (item.autor ? ' · ' + item.autor : '') +
-      ' · ' + NOMBRE_MODALIDAD[p.modalidad] + ' · ' + p.setsCerrados.join(' · ');
+    const origen = fecha + (item.autor ? ' · ' + item.autor : '');
+    // Si un partido guardado está mal, se avisa en su fila y se sigue:
+    // antes el error cortaba el bucle y el historial no se abría.
+    let legible = true;
+    try {
+      titulo.textContent = p.nombres[0] + ' ' + p.sets[0] + ' - ' + p.sets[1] + ' ' + p.nombres[1];
+      detalle.textContent = origen + ' · ' + NOMBRE_MODALIDAD[p.modalidad] + ' · ' + p.setsCerrados.join(' · ');
+    } catch (e) {
+      legible = false;
+      titulo.textContent = '⚠️ Partido dañado';
+      detalle.textContent = origen;
+    }
     resumen.appendChild(titulo);
     resumen.appendChild(detalle);
     div.appendChild(resumen);
 
-    const btnVer = document.createElement('button');
-    btnVer.textContent = 'Ver';
-    btnVer.addEventListener('click', function () {
-      partido = p;                 // el partido guardado pasa a ser el actual
-      abrirStats(true);            // true = venimos del historial
-    });
-    div.appendChild(btnVer);
+    if (legible) {
+      const btnVer = document.createElement('button');
+      btnVer.textContent = 'Ver';
+      btnVer.addEventListener('click', function () {
+        partido = p;                 // el partido guardado pasa a ser el actual
+        abrirStats(true);            // true = venimos del historial
+      });
+      div.appendChild(btnVer);
+    }
 
     if (item.puedeBorrar) {
       const btnBorrar = document.createElement('button');
@@ -480,7 +512,9 @@ function renderSesion() {
     hayServidor = true;
   } catch (e) {
     usuario = null;
-    hayServidor = e.estado !== 0;   // 401 = hay servidor, pero sin sesión
+    // 401 = nuestro servidor contesta "no has entrado". En GitHub Pages no
+    // está nuestro servidor y la respuesta es un 404 (página no encontrada).
+    hayServidor = e.estado === 401;
   }
   renderSesion();
 })();
@@ -721,7 +755,8 @@ document.querySelector('#btn-entrar').addEventListener('click', function () {
   mostrarPantalla('pantalla-login');
 });
 
-document.querySelector('#btn-login').addEventListener('click', async function () {
+document.querySelector('#pantalla-login').addEventListener('submit', async function (evento) {
+  evento.preventDefault();   // sin esto, el navegador recargaría la página
   const errorDiv = document.querySelector('#login-error');
   errorDiv.classList.add('oculto');
   try {

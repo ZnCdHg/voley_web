@@ -11,5 +11,6 @@ servidor/agenda.db
 
 # ¡secreto! quien lo tenga puede falsificar sesiones
 servidor/clave_secreta.txt
+servidor/clave_admin_inicial.txt
 
 __pycache__/

@@ -51,16 +51,17 @@
   </section>
 
   <!-- ===== PANTALLA: iniciar sesión ===== -->
-  <section id="pantalla-login" class="pantalla oculto">
+  <!-- Es un <form> para que la tecla Intro también sirva para entrar -->
+  <form id="pantalla-login" class="pantalla oculto">
     <h2>👤 Iniciar sesión</h2>
     <label for="login-usuario">Usuario</label>
     <input id="login-usuario" type="text" autocomplete="username">
     <label for="login-clave">Contraseña</label>
     <input id="login-clave" type="password" autocomplete="current-password">
     <div id="login-error" class="texto-error oculto"></div>
-    <button id="btn-login">Entrar</button>
-    <button id="btn-login-volver" class="btn-secundario">← Volver</button>
-  </section>
+    <button id="btn-login" type="submit">Entrar</button>
+    <button id="btn-login-volver" type="button" class="btn-secundario">← Volver</button>
+  </form>
 
   <!-- ===== PANTALLA: gestión de usuarios (solo admin) ===== -->
   <section id="pantalla-usuarios" class="pantalla oculto">
